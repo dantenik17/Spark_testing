@@ -1,31 +1,36 @@
+from pathlib import Path
+
 from pyspark.sql import SparkSession
 
 
 def create_spark_session(app_name: str = "PySparkApp") -> SparkSession:
-    return SparkSession.builder.master("local[*]").appName(app_name).getOrCreate()
-
-
-def run_wordcount_example(spark: SparkSession) -> None:
-    lines = spark.sparkContext.parallelize([
-        "hello world",
-        "hello pyspark",
-        "hello spark",
-    ])
-
-    word_counts = (
-        lines.flatMap(lambda line: line.split())
-        .map(lambda word: (word, 1))
-        .reduceByKey(lambda a, b: a + b)
+    warehouse_dir = str(Path.cwd() / "hdfs_warehouse")
+    return (
+        SparkSession.builder.master("local[*]")
+        .appName(app_name)
+        .config("spark.sql.warehouse.dir", warehouse_dir)
+        .enableHiveSupport()
+        .getOrCreate()
     )
 
-    for word, count in sorted(word_counts.collect(), key=lambda item: item[0]):
-        print(f"{word}: {count}")
+
+def run_region_sales_by_region(spark: SparkSession) -> None:
+    query = """
+        SELECT Region, SUM(TotalRevenue) AS TotalSales
+        FROM spark_db.sales_report
+        GROUP BY Region
+        ORDER BY TotalSales DESC
+    """
+
+    result = spark.sql(query)
+    print("Total sales by region:")
+    result.show(truncate=False)
 
 
 def main() -> None:
     spark = create_spark_session()
     try:
-        run_wordcount_example(spark)
+        run_region_sales_by_region(spark)
     finally:
         spark.stop()
 
